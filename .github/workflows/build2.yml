@@ -1,0 +1,34 @@
+name: build2
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Keys
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          ID=$(echo "$API_ID" | tr -d '[:space:]')
+          HASH=$(echo "$API_HASH" | tr -d '[:space:]')
+          [[ "$ID" =~ ^[0-9]+$ ]] || { echo "API_ID: nuzhny tolko cifry"; exit 1; }
+          [[ "$HASH" =~ ^[0-9a-f]{32}$ ]] || { echo "API_HASH nevernyi"; exit 1; }
+          F=TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          sed -i -E "s/(int APP_ID = )[^;]*;/\1$ID;/; s/(String APP_HASH = )[^;]*;/\1\"$HASH\";/" $F
+          grep -q "int APP_ID = $ID;" $F
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+      - name: Build
+        run: ./gradlew :TMessagesProj_App:assembleAfatDebug -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: TMessagesProj_App/build/**/*.apk
